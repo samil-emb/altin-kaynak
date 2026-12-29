@@ -1,6 +1,7 @@
 package com.example.altin_kaynak.data.api
 
 import android.util.Log
+import com.example.altin_kaynak.data.news.NewsService
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -31,4 +32,14 @@ object NetworkModule {
         .create(HaremApiService::class.java)
 
     val altinkaynakService: AltinkaynakService = AltinkaynakService(httpClient)
+
+    val chatGptService: ChatGptService = ChatGptService()
+
+    // Haberler için loglamasız istemci (RSS gövdeleri büyük, logu doldurmasın)
+    val newsService: NewsService = NewsService(
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
+    )
 }

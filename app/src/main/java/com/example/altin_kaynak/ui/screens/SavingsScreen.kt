@@ -27,8 +27,12 @@ import com.example.altin_kaynak.ui.viewmodel.PriceSource
 import com.example.altin_kaynak.ui.viewmodel.SavingsLine
 import com.example.altin_kaynak.ui.viewmodel.SavingsViewModel
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavingsScreen(viewModel: SavingsViewModel = viewModel()) {
     val groups by viewModel.groups.collectAsState()
@@ -38,6 +42,10 @@ fun SavingsScreen(viewModel: SavingsViewModel = viewModel()) {
     val notes by viewModel.notes.collectAsState()
     val simulatedGramPrice by viewModel.simulatedGramPrice.collectAsState()
     val currentGramPrice by viewModel.currentGramPrice.collectAsState()
+    val historical by viewModel.historical.collectAsState()
+    val historicalLoading by viewModel.historicalLoading.collectAsState()
+    val historicalError by viewModel.historicalError.collectAsState()
+    var showDatePicker by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showSimulationDialog by remember { mutableStateOf(false) }
     var expandedOwners by remember { mutableStateOf(setOf<String>()) }
@@ -98,6 +106,43 @@ fun SavingsScreen(viewModel: SavingsViewModel = viewModel()) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
+            }
+
+            historical?.let { hist ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Simülasyon: ${formatDate(hist.dateMillis)} Altınkaynak fiyatları\nGram Altın ${formatCurrency(viewModel.historicalGramPrice())}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { viewModel.resetSimulation() }) {
+                        Text("Sıfırla")
+                    }
+                }
+            }
+
+            if (historicalLoading) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
+            historicalError?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
             }
 
             if (simulatedGramPrice != null) {
@@ -179,8 +224,39 @@ fun SavingsScreen(viewModel: SavingsViewModel = viewModel()) {
                 onReset = {
                     viewModel.resetSimulation()
                     showSimulationDialog = false
+                },
+                onPickDate = {
+                    showSimulationDialog = false
+                    showDatePicker = true
                 }
             )
+        }
+
+        if (showDatePicker) {
+            val todayUtc = remember { System.currentTimeMillis() }
+            val datePickerState = rememberDatePickerState(
+                initialSelectedDateMillis = historical?.dateMillis,
+                selectableDates = object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayUtc
+                }
+            )
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            datePickerState.selectedDateMillis?.let { viewModel.applyHistoricalDate(it) }
+                            showDatePicker = false
+                        },
+                        enabled = datePickerState.selectedDateMillis != null
+                    ) { Text("Getir") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }) { Text("İptal") }
+                }
+            ) {
+                DatePicker(state = datePickerState)
+            }
         }
     }
 }
@@ -300,6 +376,12 @@ private fun formatQuantity(quantity: Double): String {
     return formatter.format(quantity)
 }
 
+// DatePicker'dan gelen UTC gece yarısı değerini gün olarak göster
+private fun formatDate(utcMillis: Long): String =
+    SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR"))
+        .apply { timeZone = TimeZone.getTimeZone("UTC") }
+        .format(Date(utcMillis))
+
 private fun formatCurrency(value: Double): String {
     val formatter = NumberFormat.getNumberInstance(Locale("tr", "TR")).apply {
         minimumFractionDigits = 2
@@ -407,7 +489,8 @@ fun SimulationDialog(
     simulatedGramPrice: Double?,
     onDismiss: () -> Unit,
     onApply: (Double) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onPickDate: () -> Unit
 ) {
     var input by remember(simulatedGramPrice, currentGramPrice) {
         mutableStateOf(formatQuantity(simulatedGramPrice ?: currentGramPrice))
@@ -435,6 +518,15 @@ fun SimulationDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
+                HorizontalDivider()
+                Text(
+                    text = "Ya da geçmiş bir tarihin Altınkaynak fiyatlarıyla hesapla:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onPickDate, modifier = Modifier.fillMaxWidth()) {
+                    Text("Tarih seç")
+                }
             }
         },
         confirmButton = {

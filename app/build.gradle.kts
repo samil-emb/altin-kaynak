@@ -1,3 +1,11 @@
+import java.util.Properties
+
+// API anahtarları local.properties dosyasından okunur (bu dosya git'e gitmez)
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,6 +28,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "OPENAI_API_KEY", "\"${localProps.getProperty("OPENAI_API_KEY", "")}\"")
+        buildConfigField("String", "ALTINKAYNAK_HISTORY_TOKEN", "\"${localProps.getProperty("ALTINKAYNAK_HISTORY_TOKEN", "")}\"")
+        buildConfigField("String", "OPENAI_MODEL", "\"${localProps.getProperty("OPENAI_MODEL", "gpt-4o-mini")}\"")
     }
 
     buildTypes {
@@ -35,6 +47,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -61,6 +74,8 @@ dependencies {
     implementation(libs.nav.compose)
     // ViewModel
     implementation(libs.lifecycle.viewmodel.compose)
+    // Resim yükleme (haber görselleri)
+    implementation(libs.coil.compose)
     // Coroutines
     implementation(libs.coroutines.android)
     // Tests

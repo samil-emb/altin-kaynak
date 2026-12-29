@@ -1,5 +1,6 @@
 package com.example.altin_kaynak.data.api
 
+import com.example.altin_kaynak.BuildConfig
 import android.util.Log
 import com.example.altin_kaynak.data.model.GoldPrice
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,26 @@ class AltinkaynakService(private val client: OkHttpClient) {
 
     private val goldUrl = "https://static.altinkaynak.com/public/Gold"
     private val currencyUrl = "https://static.altinkaynak.com/public/Currency"
+
+    // Altınkaynak web sitesinin "Geçmiş Tarihli Altın" sayfasının kullandığı uç nokta.
+    // Resmi/belgelenmiş bir API değil; site değişirse bozulabilir.
+    private val historyGoldUrl = "https://eb.altinkaynak.com/kur/altin/getall/"
+    private val historyToken = BuildConfig.ALTINKAYNAK_HISTORY_TOKEN
+
+    // utcMillis: seçilen günün UTC gece yarısı (DatePicker bunu verir)
+    suspend fun getGoldPricesForDate(utcMillis: Long): List<GoldPrice> = withContext(Dispatchers.IO) {
+        // Site tarihi .NET "tick" biçiminde istiyor: 1 ms = 10.000 tick, başlangıç 01.01.0001
+        val ticks = utcMillis * 10_000L + 621_355_968_000_000_000L
+        val request = Request.Builder()
+            .url(historyGoldUrl + ticks)
+            .header("x-token", historyToken)
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw Exception("Altınkaynak geçmiş veri hatası (${response.code})")
+            parseJson(response.body?.string().orEmpty())
+        }
+    }
 
     suspend fun getPrices(): List<GoldPrice> = withContext(Dispatchers.IO) {
         val goldDeferred = async { fetch(goldUrl) }

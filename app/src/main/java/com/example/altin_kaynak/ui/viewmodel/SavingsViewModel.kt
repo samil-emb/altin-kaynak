@@ -27,6 +27,12 @@ data class OwnerGroup(
     val totalValue: Double
 )
 
+// Geçmiş bir tarihin Altınkaynak fiyatlarıyla yapılan simülasyon
+data class HistoricalSimulation(
+    val dateMillis: Long,
+    val prices: List<GoldPrice>
+)
+
 class SavingsViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.getDatabase(application).savingsDao()
     private val haremService = NetworkModule.haremApiService
@@ -49,11 +55,21 @@ class SavingsViewModel(application: Application) : AndroidViewModel(application)
     private val _simulatedGramPrice = MutableStateFlow<Double?>(null)
     val simulatedGramPrice: StateFlow<Double?> = _simulatedGramPrice
 
+    private val _historical = MutableStateFlow<HistoricalSimulation?>(null)
+    val historical: StateFlow<HistoricalSimulation?> = _historical
+
+    private val _historicalLoading = MutableStateFlow(false)
+    val historicalLoading: StateFlow<Boolean> = _historicalLoading
+
+    private val _historicalError = MutableStateFlow<String?>(null)
+    val historicalError: StateFlow<String?> = _historicalError
+
     val currentGramPrice: StateFlow<Double> = combine(_prices, _selectedSource) { priceList, source ->
         gramPriceOf(priceList, source)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    private val effectivePrices: StateFlow<List<GoldPrice>> = combine(_prices, _simulatedGramPrice, _selectedSource) { priceList, simGram, source ->
+    private val effectivePrices: StateFlow<List<GoldPrice>> = combine(_prices, _simulatedGramPrice, _selectedSource, _historical) { priceList, simGram, source, hist ->
+        if (hist != null) return@combine hist.prices
         if (simGram == null) return@combine priceList
         val realGram = gramPriceOf(priceList, source)
         if (realGram <= 0.0) return@combine priceList
@@ -61,7 +77,9 @@ class SavingsViewModel(application: Application) : AndroidViewModel(application)
         priceList.map { it.copy(buy = it.buy * ratio, sell = it.sell * ratio) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val groups: StateFlow<List<OwnerGroup>> = combine(savings, effectivePrices, _selectedSource) { list, priceList, source ->
+    val groups: StateFlow<List<OwnerGroup>> = combine(savings, effectivePrices, _selectedSource, _historical) { list, priceList, selected, hist ->
+        // Geçmiş tarih verisi sadece Altınkaynak'tan geliyor, o yüzden Altınkaynak kodlarıyla eşleştir
+        val source = if (hist != null) PriceSource.ALTINKAYNAK else selected
         list.groupBy { it.owner }
             .map { (owner, items) ->
                 val lines = items
@@ -98,11 +116,37 @@ class SavingsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun applySimulation(gramPrice: Double) {
+        _historical.value = null
         _simulatedGramPrice.value = gramPrice
     }
 
+    fun applyHistoricalDate(utcMillis: Long) {
+        viewModelScope.launch {
+            _historicalLoading.value = true
+            _historicalError.value = null
+            try {
+                val list = altinkaynakService.getGoldPricesForDate(utcMillis)
+                if (list.isEmpty()) {
+                    _historicalError.value = "Bu tarih için Altınkaynak verisi bulunamadı."
+                } else {
+                    _simulatedGramPrice.value = null
+                    _historical.value = HistoricalSimulation(utcMillis, list)
+                }
+            } catch (e: Exception) {
+                _historicalError.value = e.message ?: "Geçmiş fiyatlar alınamadı."
+            } finally {
+                _historicalLoading.value = false
+            }
+        }
+    }
+
+    fun historicalGramPrice(): Double =
+        _historical.value?.let { gramPriceOf(it.prices, PriceSource.ALTINKAYNAK) } ?: 0.0
+
     fun resetSimulation() {
         _simulatedGramPrice.value = null
+        _historical.value = null
+        _historicalError.value = null
     }
 
     private fun loadPrices(source: PriceSource) {
