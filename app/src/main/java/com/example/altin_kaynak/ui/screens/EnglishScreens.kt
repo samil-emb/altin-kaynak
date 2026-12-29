@@ -9,10 +9,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
@@ -25,13 +28,84 @@ import com.example.altin_kaynak.data.english.DailyWord
 import com.example.altin_kaynak.data.english.TENSES
 import com.example.altin_kaynak.data.english.Tense
 import com.example.altin_kaynak.ui.viewmodel.DailyWordsViewModel
+import com.example.altin_kaynak.ui.viewmodel.FavoriteWordsViewModel
+import com.example.altin_kaynak.ui.viewmodel.containsWord
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+// ---------- İngilizce menüsü ----------
+
+@Composable
+fun EnglishMenuScreen(onLessonsClick: () -> Unit, onDailyClick: () -> Unit, onBack: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        EnglishTopBar("İngilizce", onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        ) {
+            MenuButton("Dersler", onLessonsClick)
+            MenuButton("Günlük", onDailyClick)
+        }
+    }
+}
+
+@Composable
+private fun MenuButton(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+    ) {
+        Text(text, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+// ---------- Günlük: Kelimeler / Okuma / Listening / Favoriler ----------
+
+private val DAILY_TABS = listOf("Kelimeler", "Okuma", "Listening", "Favoriler")
+
+@Composable
+fun DailyScreen(onBack: () -> Unit) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EnglishTopBar("Günlük", onBack)
+        TabRow(selectedTabIndex = selectedTab) {
+            DAILY_TABS.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index }
+                ) {
+                    // Dört sekme dar ekrana sığsın diye yan boşluk yok
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        modifier = Modifier.padding(vertical = 14.dp)
+                    )
+                }
+            }
+        }
+        when (selectedTab) {
+            0 -> DailyWordsScreen()
+            1 -> ReadingScreen()
+            2 -> ListeningScreen()
+            3 -> FavoriteWordsScreen()
+        }
+    }
+}
 
 // ---------- Günlük 5 kelime ----------
 
 @Composable
-fun DailyWordsScreen(viewModel: DailyWordsViewModel = viewModel()) {
+fun DailyWordsScreen(
+    viewModel: DailyWordsViewModel = viewModel(),
+    favoritesViewModel: FavoriteWordsViewModel = viewModel()
+) {
+    val favorites by favoritesViewModel.favorites.collectAsState()
     val words by viewModel.words.collectAsState()
     val date by viewModel.date.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -74,6 +148,8 @@ fun DailyWordsScreen(viewModel: DailyWordsViewModel = viewModel()) {
                         number = index + 1,
                         word = word,
                         expanded = index in expanded,
+                        isFavorite = favorites.containsWord(word.word),
+                        onFavoriteClick = { favoritesViewModel.toggle(word) },
                         onToggle = { expanded = if (index in expanded) expanded - index else expanded + index }
                     )
                 }
@@ -82,8 +158,55 @@ fun DailyWordsScreen(viewModel: DailyWordsViewModel = viewModel()) {
     }
 }
 
+// ---------- Favori kelimeler ----------
+
 @Composable
-private fun WordCard(number: Int, word: DailyWord, expanded: Boolean, onToggle: () -> Unit) {
+fun FavoriteWordsScreen(viewModel: FavoriteWordsViewModel = viewModel()) {
+    val favorites by viewModel.favorites.collectAsState()
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+
+    if (favorites.isEmpty()) {
+        EnglishCenterMessage("Henüz favori kelimen yok.\nKelimeler, Okuma veya Listening sekmesinde kalbe dokunarak ekleyebilirsin.")
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        itemsIndexed(favorites, key = { _, w -> w.word.lowercase() }) { index, word ->
+            WordCard(
+                number = index + 1,
+                word = word,
+                expanded = word.word in expanded,
+                isFavorite = true,
+                onFavoriteClick = { viewModel.toggle(word) },
+                onToggle = { expanded = if (word.word in expanded) expanded - word.word else expanded + word.word }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FavoriteButton(isFavorite: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            contentDescription = if (isFavorite) "Favorilerden çıkar" else "Favorilere ekle",
+            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun WordCard(
+    number: Int,
+    word: DailyWord,
+    expanded: Boolean,
+    isFavorite: Boolean,
+    onFavoriteClick: () -> Unit,
+    onToggle: () -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -93,27 +216,26 @@ private fun WordCard(number: Int, word: DailyWord, expanded: Boolean, onToggle: 
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = "$number. ${word.word}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    // Kelimenin yanında değil altında: uzun kelimede yer kalmayınca harf harf alta iniyordu
+                    if (word.phonetic.isNotBlank()) {
                         Text(
-                            text = "$number. ${word.word}",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            text = word.phonetic,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (word.phonetic.isNotBlank()) {
-                            Text(
-                                text = "  ${word.phonetic}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 3.dp)
-                            )
-                        }
                     }
                     Text(
                         text = listOf(word.partOfSpeech, word.turkish).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
+                FavoriteButton(isFavorite, onFavoriteClick)
                 Icon(
                     imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = if (expanded) "Kapat" else "Aç"
@@ -147,49 +269,52 @@ private fun WordCard(number: Int, word: DailyWord, expanded: Boolean, onToggle: 
 // ---------- Tense listesi ----------
 
 @Composable
-fun TensesScreen(onTenseClick: (Int) -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Text("Tense'ler", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-        }
-        TENSES.withIndex().groupBy { it.value.group }.forEach { (group, items) ->
-            item(key = "group_$group") {
-                Text(
-                    text = when (group) {
-                        "Present" -> "Şimdiki zamanlar (Present)"
-                        "Past" -> "Geçmiş zamanlar (Past)"
-                        else -> "Gelecek zamanlar (Future)"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
+fun TensesScreen(onTenseClick: (Int) -> Unit, onBack: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        EnglishTopBar("Dersler", onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Text("Tense'ler", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
             }
-            items.forEach { (index, tense) ->
-                item(key = tense.name) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onTenseClick(index) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            TENSES.withIndex().groupBy { it.value.group }.forEach { (group, items) ->
+                item(key = "group_$group") {
+                    Text(
+                        text = when (group) {
+                            "Present" -> "Şimdiki zamanlar (Present)"
+                            "Past" -> "Geçmiş zamanlar (Past)"
+                            else -> "Gelecek zamanlar (Future)"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                items.forEach { (index, tense) ->
+                    item(key = tense.name) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onTenseClick(index) }
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(tense.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    tense.turkishName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tense.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        tense.turkishName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                         }
                     }
                 }
@@ -200,21 +325,12 @@ fun TensesScreen(onTenseClick: (Int) -> Unit) {
 
 // ---------- Tense ayrıntısı ----------
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TenseDetailScreen(index: Int, onBack: () -> Unit) {
     val tense: Tense = TENSES.getOrNull(index) ?: return
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(tense.name) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
-                }
-            },
-            windowInsets = WindowInsets(0)
-        )
+        EnglishTopBar(tense.name, onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -258,8 +374,22 @@ fun TenseDetailScreen(index: Int, onBack: () -> Unit) {
 
 // ---------- Ortak parçalar ----------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SectionLabel(text: String) {
+private fun EnglishTopBar(title: String, onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+            }
+        },
+        windowInsets = WindowInsets(0)
+    )
+}
+
+@Composable
+internal fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
@@ -295,7 +425,7 @@ private fun ExampleRow(en: String, tr: String) {
 }
 
 @Composable
-private fun EnglishCenterMessage(text: String, actionLabel: String? = null, onAction: () -> Unit = {}) {
+internal fun EnglishCenterMessage(text: String, actionLabel: String? = null, onAction: () -> Unit = {}) {
     Column(
         modifier = Modifier
             .fillMaxSize()

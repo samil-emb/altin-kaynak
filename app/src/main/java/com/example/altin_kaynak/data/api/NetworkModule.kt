@@ -35,6 +35,12 @@ object NetworkModule {
 
     val chatGptService: ChatGptService = ChatGptService()
 
+    // Ses dosyaları için loglamasız istemci
+    val mediaClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
     // Haberler için loglamasız istemci (RSS gövdeleri büyük, logu doldurmasın)
     val newsService: NewsService = NewsService(
         OkHttpClient.Builder()

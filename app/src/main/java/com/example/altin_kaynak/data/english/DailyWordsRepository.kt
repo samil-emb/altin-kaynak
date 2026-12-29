@@ -22,6 +22,34 @@ data class DailyWord(
     val synonyms: List<String>
 )
 
+fun dailyWordFromJson(o: JSONObject): DailyWord {
+    val examples = o.optJSONArray("examples") ?: JSONArray()
+    val synonyms = o.optJSONArray("synonyms") ?: JSONArray()
+    return DailyWord(
+        word = o.optString("word"),
+        phonetic = o.optString("phonetic"),
+        partOfSpeech = o.optString("partOfSpeech"),
+        turkish = o.optString("turkish"),
+        explanation = o.optString("explanation"),
+        usage = o.optString("usage"),
+        examples = (0 until examples.length()).map { j ->
+            val e = examples.getJSONObject(j)
+            WordExample(e.optString("en"), e.optString("tr"))
+        },
+        synonyms = (0 until synonyms.length()).map { j -> synonyms.optString(j) }
+    )
+}
+
+fun DailyWord.toJson(): JSONObject = JSONObject()
+    .put("word", word)
+    .put("phonetic", phonetic)
+    .put("partOfSpeech", partOfSpeech)
+    .put("turkish", turkish)
+    .put("explanation", explanation)
+    .put("usage", usage)
+    .put("examples", JSONArray(examples.map { JSONObject().put("en", it.en).put("tr", it.tr) }))
+    .put("synonyms", JSONArray(synonyms))
+
 /**
  * Günün 5 kelimesini ChatGPT'ye ürettirir ve telefona kaydeder.
  * Aynı gün tekrar açılınca kayıttan okur; yeni günde yeni kelimeler üretir.
@@ -79,24 +107,8 @@ class DailyWordsRepository(context: Context, private val chatService: ChatGptSer
 
     private fun parseWords(json: String): List<DailyWord> = try {
         val array = JSONObject(json).getJSONArray("words")
-        (0 until array.length()).map { i ->
-            val o = array.getJSONObject(i)
-            val examples = o.optJSONArray("examples") ?: JSONArray()
-            val synonyms = o.optJSONArray("synonyms") ?: JSONArray()
-            DailyWord(
-                word = o.optString("word"),
-                phonetic = o.optString("phonetic"),
-                partOfSpeech = o.optString("partOfSpeech"),
-                turkish = o.optString("turkish"),
-                explanation = o.optString("explanation"),
-                usage = o.optString("usage"),
-                examples = (0 until examples.length()).map { j ->
-                    val e = examples.getJSONObject(j)
-                    WordExample(e.optString("en"), e.optString("tr"))
-                },
-                synonyms = (0 until synonyms.length()).map { j -> synonyms.optString(j) }
-            )
-        }.filter { it.word.isNotBlank() }
+        (0 until array.length()).map { dailyWordFromJson(array.getJSONObject(it)) }
+            .filter { it.word.isNotBlank() }
     } catch (e: Exception) {
         emptyList()
     }

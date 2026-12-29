@@ -1,14 +1,18 @@
 package com.example.altin_kaynak.data.api
 
 import com.example.altin_kaynak.BuildConfig
+import com.example.altin_kaynak.data.english.SubtitleLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 data class ChatMessage(val role: String, val content: String) // role: "system", "user", "assistant"
@@ -18,6 +22,12 @@ class ChatGptService {
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    // Ses yükleme ve çözümleme sohbetten uzun sürer
+    private val transcribeClient = client.newBuilder()
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .build()
 
     val hasApiKey: Boolean get() = BuildConfig.OPENAI_API_KEY.isNotBlank()
@@ -76,6 +86,30 @@ class ChatGptService {
         return request(conversation, tools = null, jsonMode = true).optString("content")
     }
 
+    /** İngilizce ses kaydını zaman bilgili altyazı satırlarına çevirir. */
+    suspend fun transcribe(audio: File): List<SubtitleLine> = withContext(Dispatchers.IO) {
+        if (!hasApiKey) throw Exception("Altyazı için ChatGPT API anahtarı gerekli.\nlocal.properties dosyasına OPENAI_API_KEY ekleyin.")
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", "audio.mp3", audio.asRequestBody("audio/mpeg".toMediaType()))
+            .addFormDataPart("model", "whisper-1") // satır zamanlarını veren model
+            .addFormDataPart("language", "en")
+            .addFormDataPart("response_format", "verbose_json")
+            .addFormDataPart("timestamp_granularities[]", "segment")
+            .build()
+        val request = Request.Builder()
+            .url("https://api.openai.com/v1/audio/transcriptions")
+            .header("Authorization", "Bearer ${BuildConfig.OPENAI_API_KEY}")
+            .post(body)
+            .build()
+
+        val segments = execute(transcribeClient, request).getJSONArray("segments")
+        (0 until segments.length()).map {
+            val segment = segments.getJSONObject(it)
+            SubtitleLine((segment.getDouble("start") * 1000).toInt(), segment.getString("text").trim())
+        }.filter { it.text.isNotBlank() }
+    }
+
     private suspend fun request(
         conversation: JSONArray,
         tools: JSONArray?,
@@ -94,6 +128,13 @@ class ChatGptService {
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
+        execute(client, request)
+            .getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+    }
+
+    private fun execute(client: OkHttpClient, request: Request): JSONObject =
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
@@ -103,11 +144,7 @@ class ChatGptService {
                 throw Exception("ChatGPT hatası (${response.code}): ${apiError ?: text.take(200)}")
             }
             JSONObject(text)
-                .getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
         }
-    }
 
     private companion object {
         const val MAX_TOOL_ROUNDS = 5

@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List as ListIcon
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
@@ -27,7 +25,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.altin_kaynak.ui.screens.ChatScreen
-import com.example.altin_kaynak.ui.screens.DailyWordsScreen
+import com.example.altin_kaynak.ui.screens.DailyScreen
+import com.example.altin_kaynak.ui.screens.EnglishMenuScreen
 import com.example.altin_kaynak.ui.screens.TenseDetailScreen
 import com.example.altin_kaynak.ui.screens.TensesScreen
 import com.example.altin_kaynak.ui.screens.HomeScreen
@@ -172,58 +171,34 @@ fun EconomyApp(onHomeClick: () -> Unit) {
     }
 }
 
-// İngilizce bölümü: Günlük kelimeler + Tense'ler
+// İngilizce bölümü: menü → Dersler (tense'ler) veya Günlük (kelimeler, okuma, listening)
 @Composable
 fun EnglishApp(onHomeClick: () -> Unit) {
     val navController = rememberNavController()
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route.orEmpty()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Ana Sayfa") },
-                    label = { Text("Ana Sayfa") },
-                    selected = false,
-                    onClick = onHomeClick
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.DateRange, contentDescription = "Kelimeler") },
-                    label = { Text("Kelimeler") },
-                    selected = currentRoute == "words",
-                    onClick = {
-                        navController.navigate("words") {
-                            popUpTo(navController.graph.startDestinationId)
-                            launchSingleTop = true
-                        }
-                    }
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.AutoMirrored.Filled.ListIcon, contentDescription = "Tense'ler") },
-                    label = { Text("Tense'ler") },
-                    selected = currentRoute.startsWith("tense"),
-                    onClick = {
-                        navController.navigate("tenses") {
-                            popUpTo(navController.graph.startDestinationId)
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-        }
-    ) { innerPadding ->
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = "words",
+            startDestination = "menu",
             modifier = Modifier
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
-            composable("words") { DailyWordsScreen() }
-            composable("tenses") {
-                TensesScreen(onTenseClick = { index -> navController.navigate("tense/$index") })
+            composable("menu") {
+                EnglishMenuScreen(
+                    onLessonsClick = { navController.navigate("lessons") },
+                    onDailyClick = { navController.navigate("daily") },
+                    onBack = onHomeClick
+                )
+            }
+            composable("lessons") {
+                TensesScreen(
+                    onTenseClick = { index -> navController.navigate("tense/$index") },
+                    onBack = { navController.popBackStack("menu", inclusive = false) }
+                )
+            }
+            composable("daily") {
+                DailyScreen(onBack = { navController.popBackStack("menu", inclusive = false) })
             }
             composable(
                 "tense/{index}",
@@ -231,7 +206,7 @@ fun EnglishApp(onHomeClick: () -> Unit) {
             ) { entry ->
                 TenseDetailScreen(
                     index = entry.arguments?.getInt("index") ?: 0,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack("lessons", inclusive = false) }
                 )
             }
         }
