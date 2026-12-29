@@ -28,8 +28,9 @@ import com.example.altin_kaynak.ui.screens.ChatScreen
 import com.example.altin_kaynak.ui.screens.DailyScreen
 import com.example.altin_kaynak.ui.screens.EnglishMenuScreen
 import com.example.altin_kaynak.ui.screens.TenseDetailScreen
-import com.example.altin_kaynak.ui.screens.TensesScreen
+import com.example.altin_kaynak.ui.screens.GrammarDetailScreen
 import com.example.altin_kaynak.ui.screens.HomeScreen
+import com.example.altin_kaynak.ui.screens.LessonsScreen
 import com.example.altin_kaynak.ui.screens.NewsScreen
 import com.example.altin_kaynak.ui.screens.PricesScreen
 import com.example.altin_kaynak.ui.screens.SavingsScreen
@@ -171,7 +172,7 @@ fun EconomyApp(onHomeClick: () -> Unit) {
     }
 }
 
-// İngilizce bölümü: menü → Dersler (tense'ler) veya Günlük (kelimeler, okuma, listening)
+// İngilizce bölümü: menü → Dersler (tense'ler, edat, bağlaç vb.) veya Günlük (kelimeler, okuma, listening)
 @Composable
 fun EnglishApp(onHomeClick: () -> Unit) {
     val navController = rememberNavController()
@@ -192,13 +193,23 @@ fun EnglishApp(onHomeClick: () -> Unit) {
                 )
             }
             composable("lessons") {
-                TensesScreen(
+                LessonsScreen(
                     onTenseClick = { index -> navController.navigate("tense/$index") },
+                    onGrammarClick = { index -> navController.navigate("grammar/$index") },
                     onBack = { navController.popBackStack("menu", inclusive = false) }
                 )
             }
             composable("daily") {
                 DailyScreen(onBack = { navController.popBackStack("menu", inclusive = false) })
+            }
+            composable(
+                "grammar/{index}",
+                arguments = listOf(navArgument("index") { type = NavType.IntType })
+            ) { entry ->
+                GrammarDetailScreen(
+                    index = entry.arguments?.getInt("index") ?: 0,
+                    onBack = { navController.popBackStack("lessons", inclusive = false) }
+                )
             }
             composable(
                 "tense/{index}",

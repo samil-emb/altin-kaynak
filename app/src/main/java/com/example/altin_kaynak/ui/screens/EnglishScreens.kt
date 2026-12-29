@@ -3,6 +3,7 @@ package com.example.altin_kaynak.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.altin_kaynak.data.english.DailyWord
+import com.example.altin_kaynak.data.english.GRAMMAR_TOPICS
+import com.example.altin_kaynak.data.english.GrammarItem
 import com.example.altin_kaynak.data.english.TENSES
 import com.example.altin_kaynak.data.english.Tense
 import com.example.altin_kaynak.ui.viewmodel.DailyWordsViewModel
@@ -266,59 +269,128 @@ private fun WordCard(
     }
 }
 
-// ---------- Tense listesi ----------
+// ---------- Dersler: Tense'ler / Edat, bağlaç vb. ----------
+
+private val LESSON_TABS = listOf("Tense'ler", "Edat, Bağlaç vb.")
 
 @Composable
-fun TensesScreen(onTenseClick: (Int) -> Unit, onBack: () -> Unit) {
+fun LessonsScreen(onTenseClick: (Int) -> Unit, onGrammarClick: (Int) -> Unit, onBack: () -> Unit) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         EnglishTopBar("Dersler", onBack)
+        TabRow(selectedTabIndex = selectedTab) {
+            LESSON_TABS.forEachIndexed { index, title ->
+                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title, maxLines = 1) })
+            }
+        }
+        when (selectedTab) {
+            0 -> TenseList(onTenseClick)
+            1 -> GrammarList(onGrammarClick)
+        }
+    }
+}
+
+@Composable
+private fun TenseList(onTenseClick: (Int) -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        TENSES.withIndex().groupBy { it.value.group }.forEach { (group, items) ->
+            item(key = "group_$group") {
+                Text(
+                    text = when (group) {
+                        "Present" -> "Şimdiki zamanlar (Present)"
+                        "Past" -> "Geçmiş zamanlar (Past)"
+                        else -> "Gelecek zamanlar (Future)"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            items.forEach { (index, tense) ->
+                item(key = tense.name) { LessonCard(tense.name, tense.turkishName) { onTenseClick(index) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GrammarList(onGrammarClick: (Int) -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        itemsIndexed(GRAMMAR_TOPICS, key = { _, t -> t.name }) { index, topic ->
+            LessonCard(topic.turkishName, topic.name) { onGrammarClick(index) }
+        }
+    }
+}
+
+@Composable
+private fun LessonCard(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+    }
+}
+
+// ---------- Edat, bağlaç vb. ayrıntısı ----------
+
+@Composable
+fun GrammarDetailScreen(index: Int, onBack: () -> Unit) {
+    val topic = GRAMMAR_TOPICS.getOrNull(index) ?: return
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EnglishTopBar(topic.turkishName, onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                Text("Tense'ler", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(topic.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(4.dp))
+                Text(topic.description, style = MaterialTheme.typography.bodyMedium)
             }
-            TENSES.withIndex().groupBy { it.value.group }.forEach { (group, items) ->
-                item(key = "group_$group") {
-                    Text(
-                        text = when (group) {
-                            "Present" -> "Şimdiki zamanlar (Present)"
-                            "Past" -> "Geçmiş zamanlar (Past)"
-                            else -> "Gelecek zamanlar (Future)"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-                items.forEach { (index, tense) ->
-                    item(key = tense.name) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onTenseClick(index) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(tense.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        tense.turkishName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            }
-                        }
-                    }
-                }
+            item { TipCard(topic.tip) }
+            topic.sections.forEach { section ->
+                item { SectionLabel(section.title) }
+                items(section.items) { GrammarItemCard(it) }
             }
+        }
+    }
+}
+
+@Composable
+private fun GrammarItemCard(item: GrammarItem) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                item.term,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(item.turkish, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            ExampleRow(item.en, item.tr)
         }
     }
 }
@@ -359,13 +431,7 @@ fun TenseDetailScreen(index: Int, onBack: () -> Unit) {
 
             tense.tip?.let {
                 Spacer(Modifier.height(12.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("💡 Dikkat", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Text(it, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                TipCard(it)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -397,6 +463,17 @@ internal fun SectionLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)
     )
+}
+
+@Composable
+private fun TipCard(text: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("💡 Dikkat", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable
